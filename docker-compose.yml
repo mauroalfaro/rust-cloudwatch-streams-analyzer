@@ -1,0 +1,14 @@
+﻿version: "3.9"
+services:
+  cli:
+    build: .
+    image: rust-cloudwatch-streams-analyzer:local
+    environment:
+      - AWS_REGION=${AWS_REGION}
+      - AWS_ACCESS_KEY_ID
+      - AWS_SECRET_ACCESS_KEY
+      - AWS_SESSION_TOKEN
+      - AWS_PROFILE
+    volumes:
+      - ${AWS_CONFIG_DIR:-${HOME}/.aws}:/root/.aws:ro
+    entrypoint: ["/usr/local/bin/rust-cloudwatch-streams-analyzer"]
