@@ -10,6 +10,8 @@ Small focused CLI to work with AWS CloudWatch Logs from the terminal. It can fet
 Config flags:
 - `--region` to set the AWS region (falls back to AWS defaults)
 - `--profile` to pick a named profile from `~/.aws/config`
+- `--format {text,json}` unified output (or legacy per-command `--json`)
+- `--quiet` to hide progress spinners
 
 ## Usage
 ```
@@ -18,10 +20,10 @@ cargo run -- fetch --group /aws/lambda/my-func --start -1h
 
 # Fetch logs from specific streams and filter pattern, NDJSON
 cargo run -- --region us-east-1 fetch --group /aws/elb/access \
-  --stream app/my-elb/abcd1234 --filter "5xx" --start -30m --json
+  --stream app/my-elb/abcd1234 --filter "5xx" --start -30m --format json
 
 # Tail a group and follow, NDJSON output
-cargo run -- tail --group /aws/lambda/my-func --json
+cargo run -- tail --group /aws/lambda/my-func --format json
 
 # Logs Insights query across groups
 cargo run -- insights --group /aws/eks/cluster1 --group /aws/eks/cluster2 \
@@ -51,7 +53,7 @@ Time arguments:
 {"timestamp": 1712345680501, "stream": "2024/10/16/[$LATEST]xyz", "message": "END RequestId=..."}
 ```
 
-`insights --group /aws/eks/cluster --query "stats count() by bin(5m)" --start -1h --json` (rows as objects):
+`insights --group /aws/eks/cluster --query "stats count() by bin(5m)" --start -1h --format json` (rows as objects):
 ```
 {"@timestamp":"2024-10-16T12:00:00Z","count":"120"}
 {"@timestamp":"2024-10-16T12:05:00Z","count":"98"}

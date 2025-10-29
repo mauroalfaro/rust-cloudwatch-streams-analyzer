@@ -1,5 +1,5 @@
 ﻿use anyhow::{anyhow, Result};
-use clap::{Parser, Subcommand};
+use clap::{Parser, Subcommand, ValueEnum};
 use chrono::{DateTime, Duration, Local, TimeZone, Utc};
 use indicatif::{ProgressBar, ProgressStyle};
 use serde_json::json;
@@ -16,7 +16,14 @@ struct Cli {
     region: Option<String>,
     #[arg(long)]
     profile: Option<String>,
+    #[arg(long, value_enum, default_value_t = Format::Text)]
+    format: Format,
+    #[arg(long, default_value_t = false)]
+    quiet: bool,
 }
+
+#[derive(Copy, Clone, PartialEq, Eq, PartialOrd, Ord, ValueEnum)]
+enum Format { Text, Json }
 
 #[derive(Subcommand)]
 enum Commands {
@@ -34,19 +41,31 @@ async fn main() -> Result<()> {
     let cfg = loader.load().await;
     let client = aws_sdk_cloudwatchlogs::Client::new(&cfg);
     match cli.command {
-        Commands::Fetch { group, stream, start, end, filter, limit, json } => fetch(&client, &group, &stream, start.as_deref(), end.as_deref(), filter.as_deref(), limit, json).await?,
-        Commands::Tail { group, stream, filter, json } => tail(&client, &group, &stream, filter.as_deref(), json).await?,
-        Commands::Insights { group, query, start, end, json } => insights(&client, &group, &query, start.as_deref(), end.as_deref(), json).await?,
+        Commands::Fetch { group, stream, start, end, filter, limit, json } => {
+            let jsonl = matches!(cli.format, Format::Json) || json;
+            fetch(&client, &group, &stream, start.as_deref(), end.as_deref(), filter.as_deref(), limit, jsonl, cli.quiet).await?
+        }
+        Commands::Tail { group, stream, filter, json } => {
+            let jsonl = matches!(cli.format, Format::Json) || json;
+            tail(&client, &group, &stream, filter.as_deref(), jsonl).await?
+        }
+        Commands::Insights { group, query, start, end, json } => {
+            let jsonl = matches!(cli.format, Format::Json) || json;
+            insights(&client, &group, &query, start.as_deref(), end.as_deref(), jsonl).await?
+        }
     }
     Ok(())
 }
 
-async fn fetch(client: &aws_sdk_cloudwatchlogs::Client, group: &str, streams: &[String], start: Option<&str>, end: Option<&str>, filter: Option<&str>, limit: i32, jsonl: bool) -> Result<()> {
+async fn fetch(client: &aws_sdk_cloudwatchlogs::Client, group: &str, streams: &[String], start: Option<&str>, end: Option<&str>, filter: Option<&str>, limit: i32, jsonl: bool, quiet: bool) -> Result<()> {
     let (start_ms, end_ms) = compute_time_bounds(start, end)?;
-    let pb = ProgressBar::new_spinner();
-    pb.set_style(ProgressStyle::with_template("{spinner:.green} {msg}").unwrap());
-    pb.enable_steady_tick(100);
-    pb.set_message("fetching");
+    let pb = if quiet { None } else {
+        let pb = ProgressBar::new_spinner();
+        pb.set_style(ProgressStyle::with_template("{spinner:.green} {msg}").unwrap());
+        pb.enable_steady_tick(100);
+        pb.set_message("fetching");
+        Some(pb)
+    };
     let mut req = client.filter_log_events().log_group_name(group).limit(limit);
     if let Some(s) = start_ms { req = req.start_time(s); }
     if let Some(e) = end_ms { req = req.end_time(e); }
@@ -61,7 +80,7 @@ async fn fetch(client: &aws_sdk_cloudwatchlogs::Client, group: &str, streams: &[
         next = out.next_token().map(|s| s.to_string());
         if next.is_none() { break; }
     }
-    pb.finish_and_clear();
+    if let Some(pb) = pb { pb.finish_and_clear(); }
     Ok(())
 }
 
